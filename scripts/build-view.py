@@ -6,7 +6,7 @@ Usage:
 
 What it does:
   1. Copies the skill's viewer/ template into a work folder (default: a temporary folder) and installs its dependencies.
-  2. Installs the pack into that app with install.py and uses the pack's layout example as the layout.
+  2. Installs the pack into that app with install.py (--overwrite: the pack wins in the viewer) and uses the pack's layout example as the layout.
   3. Wires the gallery and the theme switch component from the `viewer` entry of pack.json, and adds pack.json,
      the design guide and the list of reference patterns.
   4. Puts the CSS, fonts and scripts of the next build (static export) into one index.html and writes it to
@@ -46,7 +46,7 @@ shutil.copytree(SKILL / "viewer", app)
 run(["pnpm", "install", "--silent"], app)
 
 # 2. Install the pack (with its dependencies). The gallery route (/design) is not needed in the viewer and is removed.
-run([sys.executable, str(HERE / "install.py"), str(pack), str(app), "--name", meta["name"]], app)
+run([sys.executable, str(HERE / "install.py"), str(pack), str(app), "--name", meta["name"], "--overwrite"], app)
 for extra in ("src/app/design", "tests", "docs", "vitest.config.mts"):
     p = app / extra
     if p.is_dir():
