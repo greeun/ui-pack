@@ -2,7 +2,7 @@
 
 This is the format the `ui-pack` scripts read (`scripts/install.py`, `scripts/build-view.py`, `scripts/gallery-check.mjs`, `viewer/`) and the `ui-pack-create` skill writes. An existing pack in the pack store is the best worked example when there is one.
 
-Packs live in the pack store at `$UI_PACK_HOME/packs/<pack>/`. `UI_PACK_HOME` defaults to `~/.axt/vault/ui-pack`.
+Packs live in the pack store at `$UI_PACK_HOME/packs/<pack>/`. `UI_PACK_HOME` defaults to `~/services/ui-pack`.
 
 ## Folder layout
 
@@ -94,13 +94,13 @@ Packs live in the pack store at `$UI_PACK_HOME/packs/<pack>/`. `UI_PACK_HOME` de
 | `mode` | What `install.py` does | What follows by hand |
 | --- | --- | --- |
 | `copy` | Copies the file | Nothing. The file is not edited in the target |
-| `replace-or-merge` | Copies the file (used for `globals.css`) | Carry over the target's own rules from the `.before-pack` file where needed |
+| `replace-or-merge` | Copies the file when the target has none. When the target has its own (used for `globals.css`), handles it as every existing file below | Merge the pack's tokens and shared classes into the target file, deciding each name the output lists as defined in both |
 | `merge` | Does not touch the target file. Writes the pack file next to it as `<name>.pack-example` (used for `layout.tsx`) | Merge the example into the target file |
 | `copy-and-adjust` | Copies the file (used for the gallery page) | Adjust small things such as the route's title |
 | `copy-and-adapt` | Copies the file (used for the design guide) | Adapt it to the target as the guide's pack note says |
 | `copy-if-missing` | Skips when the target folder already has a file with the same base name, whatever the extension (used for `vitest.config.mts`) | When skipped, align the `@` alias in the existing config |
 
-For every copied file: an existing target file with different content is kept as `<name>.before-pack` on the first install; a file the user edited after the install (its hash differs from `ui-pack.lock.json`) is left untouched on later installs.
+For every copied file: an existing target file with different content that the pack did not install is never overwritten. It stays as it is, the pack's version is written next to it as `<name>.pack-example`, and `ui-pack.lock.json` records it as `"merged"` so later installs leave it alone. For CSS files the output lists the custom properties, `@keyframes` and `@utility` names both files define. `install.py --overwrite` restores the old behavior for such files (the target file is kept as `<name>.before-pack` and replaced); `build-view.py` uses it, since in the viewer the pack wins. A file the pack installed is replaced by the pack's new content on a later install, unless the user edited it after the install (its hash differs from `ui-pack.lock.json`).
 
 Two paths are fixed in the scripts:
 

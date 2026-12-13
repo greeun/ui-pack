@@ -7,7 +7,7 @@ description: Use when applying a saved UI design system pack (tokens, fonts, com
 
 A UI pack is a folder that holds one project's screen design: color, type and spacing tokens, fonts, components, motion, interaction hooks, a design guide, a gallery page and tests. Packs live in the pack store at `$UI_PACK_HOME/packs/<pack>/`, and a consuming project gets a pack by **copying** it with `install.py` (the consuming project never references the pack).
 
-`UI_PACK_HOME` defaults to `~/.axt/vault/ui-pack`. When the variable is not set, write that path in its place in the commands below.
+`UI_PACK_HOME` defaults to `~/services/ui-pack`. When the variable is not set, write that path in its place in the commands below.
 
 | Location | Content |
 | --- | --- |
@@ -76,13 +76,15 @@ python3 ~/.claude/skills/ui-pack/scripts/install.py $UI_PACK_HOME/packs/<pack> <
 python3 ~/.claude/skills/ui-pack/scripts/install.py $UI_PACK_HOME/packs/<pack> <target> --name <product-name> [--without jobs] [--keep-defaults]
 ```
 - When the target has no background-job feature (a job progress API), pass `--without jobs`. When applying to some screens only, pass `--keep-defaults`.
-- Commit the `ui-pack.lock.json` the script leaves to the target repository. On a later install it keeps files edited after the install (the config, the design guide, the merged `globals.css`) from being overwritten.
+- **The script never overwrites a file the target already has.** When a pack file lands on an existing target file with different content (`globals.css`, `layout.tsx`, a component with the same name such as `AppShell.tsx`), the target file stays as it is and the pack's version is written next to it as `<name>.pack-example`. The output lists these under "Existing files left untouched", and for CSS it lists the custom properties, `@keyframes` and `@utility` names both files define. Merge each example into the target file in this phase, then delete the example. `--overwrite` brings back the old behavior (the target file is kept as `<name>.before-pack` and replaced); use it only when the user asks for it.
+- Commit the `ui-pack.lock.json` the script leaves to the target repository. On a later install it keeps files edited after the install (the config, the design guide) and files handed over for merging (recorded as `"merged"`) from being overwritten.
 - The script deletes the `.next` build cache (so stale CSS is not served from it). It is rebuilt when the dev server restarts.
 - When the script stops on a required-stack mismatch, follow "When the stack differs".
 - When it finishes, handle the "Next steps" in its output: merge `layout.tsx` with the `.pack-example` file (fonts, `lang`, the theme script, `suppressHydrationWarning`), and set the menu, sign-out and job URLs in `ui-pack-config.ts` for the target. `lang` must name the language the app's screens are written in. With no sign-in, `logout: null`. Leave the target layout's `metadata` (tab title), providers and global components (notifications and the like) as they are.
 - Edit the installed `docs/design/ui-direction.md` as its "pack note" says, to fit the target app: replace the screen definition sentence of section 1, the examples of the identity in section 2 and the domain terms in the word table of section 8 with the target app's, and remove product-only content. Do not finish with this step left over.
 - The gallery page (`components/design/Gallery.tsx`) is a pack file too, so do not edit it. Gallery copy is sample wording that is not tied to any domain.
-- Check whether the target's own CSS in each `.before-pack` file (global rules other than fonts, and so on) should be carried over, then delete the file.
+- Merging `globals.css`: keep the target's rules and add the pack's tokens, fonts and shared classes. For each name the output lists as defined in both, decide which value wins: a token whose meaning differs (for example the target's `--accent` is a hover background and the pack's is a signal color) is renamed on the pack side (and in the pack components that read it), not overwritten. Do not carry over the pack's `--color-*: initial` lines when the target's screens still use their own tokens. Run the pack tests and `gallery-check.mjs` afterwards; a value the target kept shows up there.
+- Merging a component with the same name (`AppShell.tsx` and the like): other pack files import that path and now get the target's component. Keep the target's component and its props (layouts depend on them) and give it the pack's look; do not replace it with the pack's. When a pack file no longer type-checks against it, adjust that use in the pack file and report it.
 
 ### 3. Convert the screens
 Rewrite each screen file with the pack's components and tokens. The pack's README and design guide name the components it has. The table below is the typical mapping for a pack that follows the inkpaper layout; a pack that lacks one of these components, or names it differently, says so in its README.
@@ -116,7 +118,7 @@ Rules:
 
 ### Applying to a limited scope (some screens only)
 - Install with `install.py --keep-defaults`. The Tailwind default color, type, radius and shadow tokens stay, so the screens that are not converted look as before.
-- Move the existing tokens (shadcn variables and the like) and dark-theme variants from `globals.css.before-pack` to the end of the new `globals.css` (for the screens that are not converted). Then delete the `.before-pack` file.
+- The target's `globals.css` is not replaced, so its tokens (shadcn variables and the like) and dark-theme variants stay for the screens that are not converted. Merge only what the pack needs from `globals.css.pack-example`, as in step 2.
 - Among the existing global rules, **element selector rules** (rules that set type, color or borders on `h1`-`h6`, `a`, `body`, `*`, `button` and so on) leak into pack components too (example: `h1, h2 { tracking-tight }` changes the letter spacing of the pack's card titles). Do not carry them over, or put a class (for example `legacy`) on the top element of the screens that are not converted and carry them over narrowed, as `.legacy h1`. Class rules (`.glass` and the like) can be carried over as they are.
 - Run the grep for colors outside the tokens only on the files changed this time. Report the screens that were not converted as a list.
 
@@ -158,6 +160,7 @@ Rules:
 | --- | --- |
 | Building the source app's features (bands, number tags, confirmation steps) anew for "the same design" | Carry over the look only. Report features under "Suggestions" |
 | Copying files by hand, one at a time | Use `install.py` |
+| Replacing the target's `globals.css` or a same-named component with the pack's `.pack-example` wholesale | Merge it into the target file. Replacing drops the target's tokens, dark theme and component props (use `--overwrite` only when the user asks) |
 | Verifying with the dev server started before the install | Restart the server |
 | A test checks source-only tokens such as caption colors, so they cannot be deleted from `globals.css` | Leave the tokens and remove them from the design guide only |
 | Only the dark theme gets captured | Set `preferredColorScheme` explicitly |

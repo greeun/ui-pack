@@ -2,14 +2,18 @@
 """Install a UI pack's files into a target project (the mechanical part only). It does not convert any screen.
 
 Usage:
-  python3 install.py <pack folder> <target project> [--without jobs] [--name product-name] [--keep-defaults] [--dry-run]
+  python3 install.py <pack folder> <target project> [--without jobs] [--name product-name] [--keep-defaults] [--overwrite] [--dry-run]
 
 What it does:
   1. Compares pack.json `requires` with the target's package.json and stops when they do not match.
   2. Copies files as listed in `install`. {src} is `src` when the target has a src/ folder, otherwise the project root.
-     - A file that already exists in the target is kept as <name>.before-pack before it is overwritten
-       (skipped when the content is identical).
-     - A file whose mode is `merge` (the layout) is not copied; it is placed next to the target file as
+     - A file that already exists in the target with different content, and that this pack did not install, is
+       never overwritten: the target file stays as it is and the pack's version is placed next to it as
+       <name>.pack-example, to be merged into the target file (the same handling as mode `merge`). For CSS files
+       the custom properties, @keyframes and @utility names both files define are listed, since those are the
+       decisions the merge has to make. Identical content is just recorded.
+       With --overwrite the old behavior returns: the target file is kept as <name>.before-pack and overwritten.
+     - A file whose mode is `merge` (the layout) is never copied; it is placed next to the target file as
        <name>.pack-example for a person to merge.
      - A file whose mode is `copy-if-missing` is skipped when the target already has a file with the same name
        (any extension).
@@ -37,6 +41,8 @@ ap.add_argument("target")
 ap.add_argument("--without", default="", help="optional groups to leave out, comma separated (e.g. jobs)")
 ap.add_argument("--name", default=None, help="productName in ui-pack-config")
 ap.add_argument("--keep-defaults", action="store_true", help="keep the Tailwind default tokens (when applying to some screens only)")
+ap.add_argument("--overwrite", action="store_true",
+                help="overwrite target files that already exist (kept as <name>.before-pack) instead of leaving them and writing <name>.pack-example")
 ap.add_argument("--dry-run", action="store_true")
 a = ap.parse_args()
 
@@ -84,11 +90,20 @@ for group in filter(None, a.without.split(",")):
         continue
     excluded.update(files)
 
-done, kept, skipped, merge_todo, customized = [], [], [], [], []
+done, kept, skipped, merge_todo, customized, held = [], [], [], [], [], []
 
 
 def sha(b: bytes) -> str:
     return hashlib.sha256(b).hexdigest()
+
+
+def css_names(text: str) -> set[str]:
+    """Names a CSS file defines that can collide with another file's: custom properties, @keyframes, @utility."""
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    names = {m for m in re.findall(r"(--[A-Za-z0-9_-]+)\s*:", text) if not m.endswith("-*")}
+    names |= {"@keyframes " + m for m in re.findall(r"@keyframes\s+([A-Za-z0-9_-]+)", text)}
+    names |= {"@utility " + m for m in re.findall(r"@utility\s+([A-Za-z0-9_-]+)", text)}
+    return names
 
 
 def content_for(src: pathlib.Path, rel_pack: str) -> bytes:
@@ -116,26 +131,47 @@ def place(src: pathlib.Path, dst: pathlib.Path, mode: str):
         skipped.append(f"{rel_pack} (--without)")
         return
     data = content_for(src, rel_pack)
+    installed = lock["files"].get(rel_dst)
+    if installed == "merged":
+        return  # handed over for merging on an earlier install; the target file is the user's
     if mode == "merge":
-        if rel_dst in lock["files"]:
-            return  # already merged once
+        if installed is not None:
+            return  # merged on an earlier install (older lock files recorded a hash here)
         ex = dst.with_name(dst.name + ".pack-example")
         merge_todo.append(f"{rel_dst} ← merge by hand, using {ex.relative_to(target)} as the example")
         new_lock["files"][rel_dst] = "merged"
-        dst = ex
+        if not a.dry_run:
+            ex.parent.mkdir(parents=True, exist_ok=True)
+            ex.write_bytes(data)
+        return
     elif mode == "copy-if-missing" and rel_dst not in lock["files"]:
         stem = dst.name.split(".")[0] + "."
         if any(p.name.startswith(stem) for p in dst.parent.glob("*") if p.is_file()):
             skipped.append(f"{rel_dst} (already exists)")
             return
-    if dst.exists() and mode != "merge":
+    if dst.exists():
         current = dst.read_bytes()
         if current == data:
             new_lock["files"][rel_dst] = sha(data)
             return
-        installed = lock["files"].get(rel_dst)
         if installed is not None and installed != sha(current):
             customized.append(rel_dst)  # edited by the user after the install
+            return
+        if installed is None and not a.overwrite:
+            # The target's own file: leave it, and hand the pack's version over for merging.
+            ex = dst.with_name(dst.name + ".pack-example")
+            note = f"{rel_dst} ← kept the target's file; merge the pack's version from {ex.relative_to(target)}"
+            if dst.suffix == ".css":
+                both = sorted(css_names(current.decode(errors="replace")) & css_names(data.decode(errors="replace")))
+                if both:
+                    note += f"\n      defined in both (decide which value each keeps): {', '.join(both)}"
+            elif dst.suffix in (".ts", ".tsx", ".js", ".jsx", ".mjs"):
+                note += ("\n      other pack files that import this path now get the target's file: keep the target's"
+                         " component and give it the pack's look, or merge the two")
+            held.append(note)
+            new_lock["files"][rel_dst] = "merged"
+            if not a.dry_run:
+                ex.write_bytes(data)
             return
         backup = dst.with_name(dst.name + ".before-pack")
         if installed is None:
@@ -165,7 +201,7 @@ for entry in meta["install"]:
 # 4. Product name (done before the dependencies so it is set even when their install fails)
 cfg = target / meta["config"].replace("{src}", src_root)
 cfg_rel = str(cfg.relative_to(target))
-if a.name and cfg.exists() and not a.dry_run and cfg_rel not in customized:
+if a.name and cfg.exists() and not a.dry_run and cfg_rel not in customized and new_lock["files"].get(cfg_rel) != "merged":
     text = cfg.read_text()
     changed = text.replace('productName: "my-app"', f'productName: {json.dumps(a.name, ensure_ascii=False)}', 1)
     if changed != text:
@@ -217,10 +253,14 @@ if not a.dry_run:
     LOCK.write_text(json.dumps(new_lock, ensure_ascii=False, indent=2) + "\n")
 
 print(f"\n[{meta['name']} {meta['version']}] source root: {src_root}  package manager: {pm}{'  (dry-run)' if a.dry_run else ''}"
-      f"{'  keep-defaults' if a.keep_defaults else ''}")
+      f"{'  keep-defaults' if a.keep_defaults else ''}{'  overwrite' if a.overwrite else ''}")
 print(f"{'Would copy' if a.dry_run else 'Copied'} {len(done)} files")
 if kept:
     print("Original files kept before overwriting:\n" + "\n".join("  - " + k for k in kept))
+if held:
+    print(("Existing files that would be left untouched" if a.dry_run else "Existing files left untouched")
+          + " (the pack's version is next to each as .pack-example; merge it, then delete the example):\n"
+          + "\n".join("  - " + h for h in held))
 if customized:
     print("Files left untouched because they were edited after the install:\n" + "\n".join("  - " + c for c in customized))
 if skipped:
