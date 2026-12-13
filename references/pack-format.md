@@ -2,7 +2,7 @@
 
 This is the format the `ui-pack` scripts read (`scripts/install.py`, `scripts/build-view.py`, `scripts/gallery-check.mjs`, `viewer/`) and the `ui-pack-create` skill writes. An existing pack in the pack store is the best worked example when there is one.
 
-Packs live in the pack store at `$UI_PACK_HOME/packs/<pack>/`. `UI_PACK_HOME` defaults to `~/.axt/vault/ui-pack`.
+Packs live in the pack store at `$UI_PACK_HOME/packs/<pack>/`. `UI_PACK_HOME` defaults to `~/services/ui-pack`.
 
 ## Folder layout
 

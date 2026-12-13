@@ -4,7 +4,7 @@
 Usage:
   python3 fetch.py <repository URL> [--home <pack store>]
 
-The pack store is $UI_PACK_HOME (default ~/.axt/vault/ui-pack); the pack lands in <pack store>/packs/<name from pack.json>.
+The pack store is $UI_PACK_HOME (default ~/services/ui-pack); the pack lands in <pack store>/packs/<name from pack.json>.
 A fetched pack is someone else's code, so before it is moved into the pack store it is checked:
   - pack.json exists and names the pack with lowercase letters, digits and "-", and that pack does not exist yet
   - no symlinks in the repository
@@ -18,7 +18,7 @@ from typing import NoReturn
 
 ap = argparse.ArgumentParser()
 ap.add_argument("url")
-ap.add_argument("--home", default=os.environ.get("UI_PACK_HOME") or "~/.axt/vault/ui-pack")
+ap.add_argument("--home", default=os.environ.get("UI_PACK_HOME") or "~/services/ui-pack")
 a = ap.parse_args()
 
 url = a.url.strip().removesuffix("/")

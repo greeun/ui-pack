@@ -7,7 +7,7 @@ description: Use when applying a saved UI design system pack (tokens, fonts, com
 
 A UI pack is a folder that holds one project's screen design: color, type and spacing tokens, fonts, components, motion, interaction hooks, a design guide, a gallery page and tests. Packs live in the pack store at `$UI_PACK_HOME/packs/<pack>/`, and a consuming project gets a pack by **copying** it with `install.py` (the consuming project never references the pack).
 
-`UI_PACK_HOME` defaults to `~/.axt/vault/ui-pack`. When the variable is not set, write that path in its place in the commands below.
+`UI_PACK_HOME` defaults to `~/services/ui-pack`. When the variable is not set, write that path in its place in the commands below.
 
 | Location | Content |
 | --- | --- |
